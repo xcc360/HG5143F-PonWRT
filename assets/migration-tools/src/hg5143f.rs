@@ -205,7 +205,7 @@ pub fn check_system() -> Result<String, String> {
     let cfe_raw = fs::read("/proc/device-tree/brcm_cfever").ok();
     let cfe = match cfe_raw.as_deref() {
         Some(raw) if raw.len() >= 10 && raw.starts_with(b"cfe-v") => {
-            let version = format!("{}.{}.{}-{}-{}", raw[5], raw[6], raw[7], raw[8], raw[9]);
+            let version = format!("{}.{}.{}-{}.{}", raw[5], raw[6], raw[7], raw[8], raw[9]);
             if version == CFE_EXPECTED_VERSION {
                 format!("OK (cfe-v {version})")
             } else {
@@ -234,11 +234,17 @@ pub fn check_system() -> Result<String, String> {
             "ERROR: 968560_HG5143F not found in brcm_nvram".to_string()
         }
     ));
+    // #address-cells=2, #size-cells=2: reg = start(8B) + size(8B), size = 0x20000000
     let mem = fs::read("/proc/device-tree/memory@00000000/reg")
         .ok()
-        .filter(|r| r.len() >= 8)
         .and_then(|r| {
-            let size = u32::from_be_bytes(r[4..8].try_into().ok()?) as u64;
+            let size = if r.len() >= 16 {
+                u32::from_be_bytes(r[12..16].try_into().ok()?) as u64
+            } else if r.len() >= 8 {
+                u32::from_be_bytes(r[4..8].try_into().ok()?) as u64
+            } else {
+                return None;
+            };
             Some(format!("{} MiB DDR3 (CFE dynamic /memory)", size / (1024 * 1024)))
         })
         .unwrap_or_else(|| "unknown".to_string());
