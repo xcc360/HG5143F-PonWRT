@@ -1,0 +1,58 @@
+name: Build HG5143F migration-tools
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "assets/migration-tools/**"
+      - "scripts/apply_hg5143f_migration.py"
+      - ".github/workflows/build-migration-tools.yml"
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout HG5143F-PonWRT assets
+        uses: actions/checkout@v4
+
+      - name: Checkout upstream migration-tools
+        uses: actions/checkout@v4
+        with:
+          repository: crysister/bcm685xx-migration-tools
+          path: upstream
+
+      - name: Install Rust aarch64-musl toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-unknown-linux-musl
+
+      - name: Install musl utilities
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y musl-tools
+
+      - name: Apply HG5143F read-only port patch
+        run: python3 scripts/apply_hg5143f_migration.py upstream
+
+      - name: Unit test board detection
+        working-directory: upstream
+        run: cargo test --lib board::tests
+
+      - name: Build aarch64-unknown-linux-musl release
+        working-directory: upstream
+        run: cargo build --release --target aarch64-unknown-linux-musl
+
+      - name: Stage artifacts
+        run: |
+          mkdir -p out
+          BIN=upstream/target/aarch64-unknown-linux-musl/release/bcm685xx-migration-tools
+          cp "$BIN" out/bcm685xx-migration-tools
+          cp "$BIN" out/bcm685xx-migration-tools-hg5143f
+          file out/bcm685xx-migration-tools
+          ls -lh out/
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: hg5143f-migration-tools
+          path: out/
