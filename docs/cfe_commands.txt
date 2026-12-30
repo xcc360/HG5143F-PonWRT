@@ -1,0 +1,63 @@
+HG5143F CFE 1.0.38-163.243 命令表与 G1/G2 实测结论
+来源：mtd0_rootfsA.bin 偏移 0xb4000-0xb5000 CFE 代码字符串区 + 串口实抓 serial_cfe_sweep3.log
+====================================================================
+
+一、串口实测（COM3 / CH340 / JP1 / 115200 8N1）
+- TX 输出正常：完整抓到 CFE → Linux 启动日志（57,698 字节）。
+- CFE 版本：1.0.38-163.243 for BCM96856 (64bit,SP,LE)，2023-05-12
+- 启动参数：Boot delay (0-9 seconds) : 1；Boot image (0=latest, 1=previous) : 0
+- 板型：968560_HG5143F；BCM68560_B1 双核 1500MHz；DDR3 512MB @0x0
+- NAND：Toshiba 0x98da 256MiB SLC，128KiB 块 / 2KiB 页，BCH-8
+- CFE TFTP：板 192.168.1.1，主机 192.168.1.100，默认启动文件名 vmlinux
+- 加载链：UBI @0x05000000 → vmlinux.lz (3,113,571 B) 解压到 0x80000 → 96856.dtb (4601 B)
+- 启动日志中无 "Press any key to stop auto run" 提示；只有
+  "Timeout or packet isn't legal. Do not enter multicast upgrade"（组播升级监听窗口）
+- 连续 12 种键（Enter/Ctrl+C/Esc/空格/b/B/a/c/f/q/NUL/LF）每 0.06s 扫描全程，
+  未出现 CFE> 提示符，且无任何字符回显 → PC→光猫 RX 输入通道待核实。
+
+二、CFE 命令表（代码字符串原文还原）
+  loadb op address [[hostip:]filename]
+      op: n=网络(TFTP) / s=串口(kermit) / f=bootfs
+      → G2  RAM 试跑 U-Boot 的关键命令：
+        loadb n 0x01000000 192.168.1.100:u-boot.bin
+        go 0x01000000
+  go [address]
+      跳转到指定地址执行。
+  r [[hostip:]filename]
+      按 [f/h/c] 标志从 flash 或 TFTP 运行程序；
+      网络形式：r n <host ip> <rdimage> <ramdisk> <dtb> <ramdisk load phy address>
+  ldt [hostip:]device_tree_blob_name
+      从 TFTP 加载 DTB。
+  f [[hostip:]filename]
+      写 flash（写镜像到 flash，默认文件名 bcm963xx_fs_kernel）。
+  w [hostip:]whole_image_file_name [misc partition]
+      从 flash 起始位置写整片镜像。
+  e [n/a] / e [a]
+      擦除 NVRAM / 除 bootrom 外全片。
+  ba a/r "boot cmdline string"
+      a=追加、r=替换 Linux boot cmdline。
+  kernp
+      更新传给内核的额外 bootloader 参数（// 回车结束）。
+  c / p
+      修改 / 打印板级启动参数（含 Boot delay 与 Boot image）。
+      Boot delay 帮助原文："range 0-9, 0=forever prompt"
+      → 一旦能通过 CFE 的 c 命令把 Boot delay 设为 0，后续每次开机都停在 CFE>。
+  disable_timeout / enable_timeout
+      关闭 / 开启 console 超时。
+  meminfo / db / dw / ddw / sm / swrr / swrw / swrd / swrp / phy / spi / pmdio
+      内存查看、内存/寄存器读写、PHY/SPI/MDIO 调试。
+  fb / bb / comp / find / upg / force / reset
+      坏块查找、比较、查找、组播升级、强制覆盖 chipid 检查、复位。
+  MFG> 制造模式提示符，含 Web 页面 /upload.html、/uploadinfo.html。
+  *************** CFERAM ABORT DETECTED ***************
+      dropping to cfe prompt without board initiliazation（异常中止 CFE 时的保底入口）
+
+三、G1/G2 落地建议
+1. 先确认 PC→光猫 RX 线路：USB-TTL 自身 TXD↔RXD 短接回环测试；断电测
+   USB-TTL TXD 与 JP1 RX 焊盘通断。
+2. 若 RX 正常而 CFE 仍不响应按键，则键盘中断被关闭：
+   - 试按住 RESET 键上电（触发 CFERAM ABORT / MFG 模式）；
+   - 或经 CFE c 命令将 Boot delay 设为 0（仅改一个 NVRAM 字节，可恢复）。
+3. 进入 CFE> 后先执行 disable_timeout、p、meminfo、? 记录完整输出；
+   随后用 loadb n 0x01000000 192.168.1.100:u-boot.bin + go 0x01000000
+   纯 RAM 试跑 U-Boot（不写 flash，断电即恢复原厂）。

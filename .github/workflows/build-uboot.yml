@@ -1,0 +1,64 @@
+name: Build HG5143F stage-2 U-Boot
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'assets/uboot/**'
+      - 'scripts/**'
+      - '.github/workflows/build-uboot.yml'
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout HG5143F-PonWRT assets
+        uses: actions/checkout@v4
+        with:
+          path: ponwrt
+
+      - name: Checkout upstream bcm685xx-uboot
+        uses: actions/checkout@v4
+        with:
+          repository: crysister/bcm685xx-uboot
+          ref: main
+          path: uboot-src
+
+      - name: Install cross toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential bison flex libssl-dev libncurses-dev \
+            u-boot-tools device-tree-compiler gcc-aarch64-linux-gnu
+
+      - name: Apply HG5143F adaptation
+        working-directory: uboot-src
+        run: python3 ../ponwrt/scripts/apply_hg5143f.py ../ponwrt
+
+      - name: Configure
+        working-directory: uboot-src
+        run: |
+          make O=build ARCH=arm CROSS_COMPILE=aarch64-linux-gnu- hg5143f_defconfig
+
+      - name: Build
+        working-directory: uboot-src
+        run: |
+          make O=build ARCH=arm CROSS_COMPILE=aarch64-linux-gnu- -j"$(nproc)" 2>&1 | tee ../build.log
+
+      - name: Show artifacts
+        working-directory: uboot-src
+        run: |
+          ls -lh build/u-boot* build/dtbs/ 2>/dev/null || true
+          aarch64-linux-gnu-readelf -h build/u-boot || true
+
+      - name: Upload U-Boot artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: hg5143f-uboot
+          if-no-files-found: error
+          path: |
+            uboot-src/build/u-boot.bin
+            uboot-src/build/u-boot
+            uboot-src/build/.config
+            uboot-src/build/dts/dtbs/broadcom/bcmbca/hg5143f.dtb
+            build.log

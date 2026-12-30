@@ -1,0 +1,106 @@
+// SPDX-License-Identifier: (GPL-2.0+ OR MIT)
+/*
+ * FiberHome HG5143F (China Mobile, 968560_HG5143F, BCM6856X)
+ *
+ * Sources (all verified against Org backups):
+ *   - Org/analysis/dtb_from_backup.txt   (static FDT @0x4101a, 4601 B, FDT v17)
+ *   - Org/analysis/dt_live/...           (168 live /proc/device-tree properties)
+ *   - Org/analysis/bootupmessages.txt    (CFE/NAND/MTD/reserved-memory log)
+ *
+ * GPIO/LED/reset button and Ethernet PHY are intentionally omitted until
+ * measured on hardware; the stock 4.1 kernel describes them as platform data,
+ * not device tree nodes.
+ */
+/dts-v1/;
+#include <dt-bindings/gpio/gpio.h>
+#include <dt-bindings/leds/common.h>
+#include "bcm6856.dtsi"
+
+/ {
+	model = "FiberHome HG5143F (Broadcom BCM6856X)";
+	compatible = "brcm,bcm96856", "brcm,bcm6856", "brcm,bcmbca";
+
+	aliases {
+		serial0 = &uart0;
+	};
+
+	chosen {
+		stdout-path = "serial0:115200n8";
+	};
+
+	memory@0 {
+		device_type = "memory";
+		reg = <0x0 0x0 0x0 0x20000000>; /* 512 MiB, live memory@00000000/reg verified */
+	};
+
+	reserved-memory {
+		#address-cells = <2>;
+		#size-cells = <2>;
+		ranges;
+
+		dt_reserved_rdp1: rdp1@0e000000 {
+			reg = <0x0 0x0e000000 0x0 0x02000000>; /* 32 MiB */
+			no-map;
+		};
+
+		dt_reserved_rdp2: rdp2@0d800000 {
+			reg = <0x0 0x0d800000 0x0 0x00800000>; /* 8 MiB */
+			no-map;
+		};
+	};
+};
+
+&uart0 {
+	status = "okay";
+};
+
+&{/bus@ff800000/watchdog@480} {
+	clocks = <&periph_clk>;
+};
+
+&hsspi {
+	status = "okay";
+};
+
+&nand_controller {
+	brcm,wp-not-connected;
+	status = "okay";
+};
+
+&nandcs {
+	nand-on-flash-bbt;
+	brcm,nand-ecc-use-strap; /* Toshiba 256 MiB SLC, BCH-8, 128 KiB PEB, 2 KiB page */
+	#address-cells = <1>;
+	#size-cells = <1>;
+
+	partitions {
+		compatible = "fixed-partitions";
+		#address-cells = <1>;
+		#size-cells = <1>;
+
+		/* CFE 1.0.38-163.243 + NVRAM; MUST remain untouched */
+		partition@0 {
+			label = "nvram";
+			reg = <0x00000000 0x00100000>;
+			read-only;
+		};
+
+		/* Standard UBI# container, 632 PEBs */
+		partition@100000 {
+			label = "rootfsA";
+			reg = <0x00100000 0x04f00000>;
+		};
+
+		/* Active slot: boot_image=1 */
+		partition@5000000 {
+			label = "rootfsB";
+			reg = <0x05000000 0x04f00000>;
+		};
+
+		/* UBI: Apps / data / factory (factory = 44 LEBs) */
+		partition@9f00000 {
+			label = "data";
+			reg = <0x09f00000 0x06000000>;
+		};
+	};
+};

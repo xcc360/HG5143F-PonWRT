@@ -1,0 +1,7 @@
+__pycache__/
+*.py[cod]
+*.o
+*.bin
+*.tar.gz
+*.tgz
+Org/
