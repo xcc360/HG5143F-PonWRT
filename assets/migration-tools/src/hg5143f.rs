@@ -201,17 +201,21 @@ pub fn check_system() -> Result<String, String> {
         }
     }
 
-    let cfe = read_dt_prop("/proc/device-tree/brcm_cfever");
-    out.push_str(&format!(
-        "cfe: {}\n",
-        cfe.as_deref()
-            .map(|v| if v.contains(CFE_EXPECTED_VERSION) {
-                format!("OK ({v})")
+    // brcm_cfever is 10 binary bytes: "cfe-v" + [1, 0, 38, 163, 243] = 1.0.38-163.243
+    let cfe_raw = fs::read("/proc/device-tree/brcm_cfever").ok();
+    let cfe = match cfe_raw.as_deref() {
+        Some(raw) if raw.len() >= 10 && raw.starts_with(b"cfe-v") => {
+            let version = format!("{}.{}.{}-{}-{}", raw[5], raw[6], raw[7], raw[8], raw[9]);
+            if version == CFE_EXPECTED_VERSION {
+                format!("OK (cfe-v {version})")
             } else {
-                format!("UNEXPECTED ({v})")
-            })
-            .unwrap_or_else(|| "ERROR: /proc/device-tree/brcm_cfever unavailable".to_string())
-    ));
+                format!("UNEXPECTED (cfe-v {version})")
+            }
+        }
+        Some(raw) => format!("UNEXPECTED ({} bytes)", raw.len()),
+        None => "ERROR: /proc/device-tree/brcm_cfever unavailable".to_string(),
+    };
+    out.push_str(&format!("cfe: {cfe}\n"));
 
     let blparms = read_dt_prop("/proc/device-tree/brcm_blparms").unwrap_or_default();
     out.push_str(&format!(
@@ -230,12 +234,15 @@ pub fn check_system() -> Result<String, String> {
             "ERROR: 968560_HG5143F not found in brcm_nvram".to_string()
         }
     ));
-    out.push_str(&format!(
-        "memory: {}\n",
-        read_dt_prop("/memory/device_type")
-            .map(|_| "512 MiB DDR3 (CFE dynamic /memory)".to_string())
-            .unwrap_or_else(|| "unknown".to_string())
-    ));
+    let mem = fs::read("/proc/device-tree/memory@00000000/reg")
+        .ok()
+        .filter(|r| r.len() >= 8)
+        .and_then(|r| {
+            let size = u32::from_be_bytes(r[4..8].try_into().ok()?) as u64;
+            Some(format!("{} MiB DDR3 (CFE dynamic /memory)", size / (1024 * 1024)))
+        })
+        .unwrap_or_else(|| "unknown".to_string());
+    out.push_str(&format!("memory: {mem}\n"));
 
     match crate::ubi::discover_all_ubi() {
         Ok(devs) => {
