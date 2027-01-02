@@ -1,0 +1,58 @@
+name: Build HG5143F SBI/NVRAM safety tool
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "assets/migration-tools/**"
+      - "scripts/apply_hg5143f_migration.py"
+      - "scripts/apply_hg5143f_sbi.py"
+      - ".github/workflows/build-migration-tools-sbi.yml"
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout HG5143F-PonWRT assets
+        uses: actions/checkout@v4
+
+      - name: Checkout upstream migration-tools
+        uses: actions/checkout@v4
+        with:
+          repository: crysister/bcm685xx-migration-tools
+          path: upstream
+
+      - name: Install Rust aarch64-musl toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-unknown-linux-musl
+
+      - name: Install musl utilities
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y musl-tools
+
+      - name: Apply HG5143F base and SBI/NVRAM patches
+        run: |
+          python3 scripts/apply_hg5143f_migration.py upstream
+          python3 scripts/apply_hg5143f_sbi.py upstream
+
+      - name: Build HG5143F SBI/NVRAM binary
+        working-directory: upstream
+        run: |
+          cargo build --release --target aarch64-unknown-linux-musl \
+            --bin bcm685xx-migration-tools-hg5143f-sbi
+
+      - name: Stage artifact
+        run: |
+          mkdir -p out
+          T=upstream/target/aarch64-unknown-linux-musl/release
+          cp "$T/bcm685xx-migration-tools-hg5143f-sbi" out/
+          file out/*
+          ls -lh out/
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: hg5143f-sbi-tool
+          path: out/
