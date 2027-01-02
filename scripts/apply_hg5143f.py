@@ -49,12 +49,20 @@ else:
 # 3. board.c: guard TEWA-1108V pinmux/GPIO init, append hg5143f_boot command
 board_c = ROOT / "board/broadcom/bcmbca/board.c"
 bt = board_c.read_text(encoding="utf-8")
-pat = re.compile(r"(int board_init\(void\)\s*\{\s*)#ifdef CONFIG_BCM6856")
-if "#if defined(CONFIG_BCM6856) && !defined(CONFIG_TARGET_HG5143F)" in bt:
+pat = re.compile(
+    r"(int board_init\(void\)\s*\{\s*)#ifdef (CONFIG_BCM\w+)"
+)
+guarded = re.compile(
+    r"int board_init\(void\)\s*\{\s*#if defined\((CONFIG_BCM\w+)\) && !defined\(CONFIG_TARGET_HG5143F\)"
+)
+if guarded.search(bt):
     print("[OK] already patched: board/broadcom/bcmbca/board.c (guard)")
 elif pat.search(bt):
-    bt = pat.sub(r"\1#if defined(CONFIG_BCM6856) && !defined(CONFIG_TARGET_HG5143F)",
-                 bt, count=1)
+    bt = pat.sub(
+        r"\1#if defined(\2) && !defined(CONFIG_TARGET_HG5143F)",
+        bt,
+        count=1,
+    )
     board_c.write_text(bt, encoding="utf-8")
     print("[PATCH] board/broadcom/bcmbca/board.c (guard TEWA pinmux)")
 else:
