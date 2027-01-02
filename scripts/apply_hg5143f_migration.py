@@ -69,8 +69,8 @@ def main() -> None:
     )
     apply_once(
         board,
-        r'''                "Unknown --board value \"{other}\"; expected \"tewa-1108v\" or \"sony-g3000t\""''',
-        r'''                "Unknown --board value \"{other}\"; expected \"tewa-1108v\", \"sony-g3000t\" or \"hg5143f\""''',
+        r'''                "Unknown --board value \"{other}\"; expected \"tewa-1108v\", \"fiberhome-hg5382a3\", or \"sony-g3000t\""''',
+        r'''                "Unknown --board value \"{other}\"; expected \"tewa-1108v\", \"fiberhome-hg5382a3\", \"sony-g3000t\", or \"hg5143f\""''',
         "board.rs: from_cli_str error",
     )
     apply_once(
@@ -88,10 +88,32 @@ def main() -> None:
     )
     apply_once(
         board,
-        '            Self::SonyG3000t => &["brcm,bcm96858", "brcm,bcm6858", "sony,nsd-g3000t"],\n        }',
-        '            Self::SonyG3000t => &["brcm,bcm96858", "brcm,bcm6858", "sony,nsd-g3000t"],\n'
+        '            Self::SonyG3000t => &["sony,nsd-g3000t", "brcm,bcm96858", "brcm,bcm6858"],\n        }',
+        '            Self::SonyG3000t => &["sony,nsd-g3000t", "brcm,bcm96858", "brcm,bcm6858"],\n'
         '            Self::Hg5143f => &["brcm,brcm-v8A", "brcm,bcm96856", "brcm,bcm6856"],\n        }',
         "board.rs: expected_compats",
+    )
+    apply_once(
+        board,
+        '''            Self::SonyG3000t => &[
+                "tianyi,tewa-1108v",
+                "fiberhome,hg5382a3",
+                "brcm,bcm6856",
+            ],
+        }''',
+        '''            Self::SonyG3000t => &[
+                "tianyi,tewa-1108v",
+                "fiberhome,hg5382a3",
+                "brcm,bcm6856",
+            ],
+            Self::Hg5143f => &[
+                "tianyi,tewa-1108v",
+                "fiberhome,hg5382a3",
+                "sony,nsd-g3000t",
+                "brcm,bcm6858",
+            ],
+        }''',
+        "board.rs: forbidden_compats",
     )
     apply_once(
         board,
@@ -114,13 +136,13 @@ def main() -> None:
     )
     apply_once(
         board,
-        '''            "Unable to auto-detect board from /proc/mtd or Device Tree; pass --board tewa-1108v or --board sony-g3000t"''',
-        '''            "Unable to auto-detect board from /proc/mtd or Device Tree; pass --board tewa-1108v, --board sony-g3000t or --board hg5143f"''',
+        '''            "Unable to auto-detect board from /proc/mtd or Device Tree; pass --board tewa-1108v, fiberhome-hg5382a3, or sony-g3000t"''',
+        '''            "Unable to auto-detect board from /proc/mtd or Device Tree; pass --board tewa-1108v, fiberhome-hg5382a3, sony-g3000t or hg5143f"''',
         "board.rs: detect_live error",
     )
     apply_once(
         board,
-        "    #[test]\n    fn returns_none_for_unknown_mtd_layout() {",
+        "    #[test]\n    fn parses_cli_board_names_and_dt_compat() {",
         '''    #[test]
     fn detects_hg5143f_from_four_physical_mtd_names() {
         let names = ["rootfsA", "rootfsB", "data", "nvram"];
@@ -131,7 +153,7 @@ def main() -> None:
     }
 
     #[test]
-    fn returns_none_for_unknown_mtd_layout() {''',
+    fn parses_cli_board_names_and_dt_compat() {''',
         "board.rs: hg5143f detection test",
     )
 
@@ -247,14 +269,14 @@ def main() -> None:
     )
     apply_once(
         main,
-        '"--board requires <tewa-1108v|sony-g3000t>"',
-        '"--board requires <tewa-1108v|sony-g3000t|hg5143f>"',
+        '"--board requires <tewa-1108v|fiberhome-hg5382a3|sony-g3000t>"',
+        '"--board requires <tewa-1108v|fiberhome-hg5382a3|sony-g3000t|hg5143f>"',
         "main.rs: --board arg help",
     )
     apply_once(
         main,
-        "force board profile (tewa-1108v | sony-g3000t; default auto)",
-        "force board profile (tewa-1108v | sony-g3000t | hg5143f; default auto)",
+        "force board (tewa-1108v | fiberhome-hg5382a3 | sony-g3000t; default auto)",
+        "force board (tewa-1108v | fiberhome-hg5382a3 | sony-g3000t | hg5143f; default auto)",
         "main.rs: usage text",
     )
     apply_once(
